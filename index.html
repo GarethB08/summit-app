@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Summit — Hike. Share. Discover.</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Manrope:wght@200..800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "primary": "#012d1d",
+        "on-primary": "#ffffff",
+        "primary-container": "#1b4332",
+        "on-primary-container": "#86af99",
+        "secondary": "#545f72",
+        "on-secondary": "#ffffff",
+        "secondary-container": "#d5e0f7",
+        "on-secondary-container": "#586377",
+        "tertiary": "#461800",
+        "on-tertiary": "#ffffff",
+        "tertiary-container": "#692800",
+        "on-tertiary-container": "#ff8544",
+        "surface": "#f8fafa",
+        "surface-dim": "#d8dada",
+        "surface-container-lowest": "#ffffff",
+        "surface-container-low": "#f2f4f4",
+        "surface-container": "#eceeee",
+        "surface-container-high": "#e6e8e9",
+        "surface-container-highest": "#e1e3e3",
+        "on-surface": "#191c1d",
+        "on-surface-variant": "#414844",
+        "outline": "#717973",
+        "outline-variant": "#c1c8c2",
+        "inverse-surface": "#2e3131",
+        "inverse-on-surface": "#eff1f1",
+        "error": "#ba1a1a",
+        "on-error": "#ffffff",
+        "tertiary-fixed": "#ffdbcc",
+        "tertiary-fixed-dim": "#ffb693",
+        "on-tertiary-fixed": "#351000",
+        "on-tertiary-fixed-variant": "#7a3000",
+        "primary-fixed": "#c1ecd4",
+        "primary-fixed-dim": "#a5d0b9",
+        "on-primary-fixed": "#002114",
+        "on-primary-fixed-variant": "#274e3d",
+        "background": "#f8fafa",
+        "on-background": "#191c1d",
+      },
+      fontFamily: {
+        "headline": ["Space Grotesk"],
+        "body": ["Manrope"],
+        "label": ["Manrope"]
+      },
+      borderRadius: {
+        "DEFAULT": "0.125rem",
+        "lg": "0.25rem",
+        "xl": "0.5rem",
+        "full": "9999px"
+      }
+    }
+  }
+}
+</script>
+<style>
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    display: inline-block; line-height: 1;
+  }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  #screen-map.active { display: flex; flex-direction: column; }
+
+  .weather-badge {
+    background: rgba(1, 45, 29, 0.78);
+    backdrop-filter: blur(10px);
+  }
+
+  #post-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: #011a10;
+    flex-direction: column;
+  }
+  #post-overlay.open { display: flex; }
+
+  .leaflet-popup-content-wrapper {
+    border-radius: 2px !important;
+    padding: 0 !important;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.18) !important;
+  }
+  .leaflet-popup-content { margin: 0 !important; width: 220px !important; }
+  .leaflet-popup-tip-container { display: none; }
+
+  @keyframes heart-pop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+  .heart-pop { animation: heart-pop 0.25s ease; }
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { animation: fade-up 0.3s ease forwards; }
+
+  .condition-pill {
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .condition-pill.selected {
+    background: rgba(255,133,68,0.18);
+    border-color: #ff8544;
+    color: #ff8544;
+  }
+
+  body { min-height: 100dvh; overflow-x: hidden; background: #f8fafa; }
+</style>
+</head>
+<body class="font-body text-on-surface select-none">
+
+<!-- TOP BAR -->
+<header id="top-bar" class="sticky top-0 z-50 flex justify-between items-center w-full px-5 py-3 bg-surface/90 backdrop-blur-xl">
+  <div class="flex items-center gap-2">
+    <span class="material-symbols-outlined text-primary" style="font-size:22px">terrain</span>
+    <h1 class="font-headline font-black text-xl tracking-tight text-primary">Summit</h1>
+  </div>
+  <div class="flex items-center gap-1">
+    <button class="p-2 rounded-full hover:bg-surface-container transition-colors">
+      <span class="material-symbols-outlined text-on-surface-variant" style="font-size:22px">search</span>
+    </button>
+    <button class="p-2 rounded-full hover:bg-surface-container transition-colors relative">
+      <span class="material-symbols-outlined text-on-surface-variant" style="font-size:22px">notifications</span>
+      <span class="absolute top-2.5 right-2.5 w-1.5 h-1.5 bg-on-tertiary-container rounded-full"></span>
+    </button>
+  </div>
+</header>
+
+<!-- ════════════════════════════════════════
+     SCREEN: FEED
+════════════════════════════════════════ -->
+<main id="screen-feed" class="screen active max-w-2xl mx-auto pb-28 pt-3 px-4 space-y-10">
+
+  <!-- Stories -->
+  <div class="flex gap-3 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-1">
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden relative ring-2 ring-on-tertiary-container ring-offset-2 ring-offset-surface">
+        <div class="w-full h-full grid grid-cols-2 gap-px">
+          <img src="https://picsum.photos/seed/hike1/56/56" class="w-full h-full object-cover"/>
+          <img src="https://picsum.photos/seed/hike2/56/56" class="w-full h-full object-cover"/>
+          <img src="https://picsum.photos/seed/hike3/56/56" class="w-full h-full object-cover"/>
+          <img src="https://picsum.photos/seed/hike4/56/56" class="w-full h-full object-cover"/>
+        </div>
+        <div class="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-on-tertiary-container rounded-full flex items-center justify-center border-2 border-surface">
+          <span class="material-symbols-outlined text-white" style="font-size:8px">add</span>
+        </div>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">You</span>
+    </div>
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden ring-2 ring-on-tertiary-container ring-offset-2 ring-offset-surface">
+        <img src="https://picsum.photos/seed/person1/56/56" class="w-full h-full object-cover"/>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">ethorne</span>
+    </div>
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden ring-2 ring-primary ring-offset-2 ring-offset-surface">
+        <img src="https://picsum.photos/seed/person2/56/56" class="w-full h-full object-cover"/>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">s_jenkins</span>
+    </div>
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden ring-2 ring-primary ring-offset-2 ring-offset-surface">
+        <img src="https://picsum.photos/seed/person3/56/56" class="w-full h-full object-cover"/>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">k_walsh</span>
+    </div>
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden ring-2 ring-on-tertiary-container ring-offset-2 ring-offset-surface">
+        <img src="https://picsum.photos/seed/person4/56/56" class="w-full h-full object-cover"/>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">mtnmike</span>
+    </div>
+    <div class="flex flex-col items-center gap-1 shrink-0">
+      <div class="w-14 h-14 rounded-full overflow-hidden ring-2 ring-primary ring-offset-2 ring-offset-surface">
+        <img src="https://picsum.photos/seed/person5/56/56" class="w-full h-full object-cover"/>
+      </div>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">tara_hike</span>
+    </div>
+  </div>
+
+  <!-- Post 1 -->
+  <article class="space-y-3">
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-full overflow-hidden">
+          <img src="https://picsum.photos/seed/person1/36/36" class="w-full h-full object-cover"/>
+        </div>
+        <div>
+          <p class="font-headline font-bold text-sm tracking-tight leading-tight">Elias Thorne</p>
+          <p class="font-label text-[10px] text-on-surface-variant uppercase tracking-widest">2 mins ago</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 bg-surface-container-low px-2 py-1">
+        <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:12px">location_on</span>
+        <span class="font-headline font-bold text-[11px] tracking-tight">Sentinel Loop, WA</span>
+      </div>
+    </div>
+    <div class="relative aspect-[4/5] overflow-hidden bg-surface-container-low">
+      <img src="https://picsum.photos/seed/mountain1/600/750" class="w-full h-full object-cover"/>
+      <div class="absolute top-3 left-3 w-24 h-32 rounded-lg overflow-hidden border-2 border-white/25 shadow-2xl">
+        <img src="https://picsum.photos/seed/hiker1/96/128" class="w-full h-full object-cover"/>
+      </div>
+      <div class="weather-badge absolute bottom-3 right-3 px-3 py-2 rounded-lg text-white">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:18px">cloudy</span>
+          <div>
+            <p class="font-headline font-bold text-sm leading-none">38°F</p>
+            <p class="font-label text-[9px] uppercase tracking-widest opacity-75">Partly Cloudy</p>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-1 text-[9px] font-label uppercase tracking-wider opacity-60">
+          <span>Wind 12mph</span><span>Vis 8mi</span>
+        </div>
+      </div>
+      <div class="absolute top-3 right-3 bg-surface-container-lowest/80 backdrop-blur-md px-2 py-0.5">
+        <span class="font-headline font-bold text-[9px] uppercase tracking-widest text-primary">Trail: Muddy</span>
+      </div>
+    </div>
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-5">
+        <button class="flex items-center gap-1.5" onclick="toggleLike(this, 241)">
+          <span class="material-symbols-outlined text-2xl" data-liked="false">favorite</span>
+          <span class="font-headline font-bold text-xs">241</span>
+        </button>
+        <button class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-2xl">chat_bubble</span>
+          <span class="font-headline font-bold text-xs">18</span>
+        </button>
+        <button><span class="material-symbols-outlined text-2xl">send</span></button>
+      </div>
+      <button><span class="material-symbols-outlined text-2xl">bookmark</span></button>
+    </div>
+    <div class="px-1 space-y-2">
+      <p class="font-body text-sm leading-relaxed text-on-surface-variant">
+        <span class="font-headline font-bold text-on-surface mr-1.5">ethorne</span>
+        First light on the ridge. Trail is muddy past mile 3 — bring gaiters. The air up here is something else.
+      </p>
+      <div class="flex flex-wrap gap-1.5">
+        <span class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">Hard</span>
+        <span class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">8.4 mi</span>
+        <span class="bg-primary/10 text-primary px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">2,400ft gain</span>
+      </div>
+    </div>
+  </article>
+
+  <!-- Alert Banner -->
+  <div class="bg-primary text-on-primary px-4 py-3 flex items-center gap-3">
+    <span class="material-symbols-outlined text-on-tertiary-container shrink-0" style="font-variation-settings:'FILL' 1">warning</span>
+    <div>
+      <p class="font-headline font-bold text-xs uppercase tracking-wide">Trail Advisory</p>
+      <p class="font-body text-xs opacity-75">Mt. Rainier — Snow above 4,000ft. Microspikes required.</p>
+    </div>
+  </div>
+
+  <!-- Post 2 -->
+  <article class="space-y-3">
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-full overflow-hidden">
+          <img src="https://picsum.photos/seed/person2/36/36" class="w-full h-full object-cover"/>
+        </div>
+        <div>
+          <p class="font-headline font-bold text-sm tracking-tight leading-tight">Sarah Jenkins</p>
+          <p class="font-label text-[10px] text-on-surface-variant uppercase tracking-widest">15 mins ago</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 bg-surface-container-low px-2 py-1">
+        <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:12px">location_on</span>
+        <span class="font-headline font-bold text-[11px] tracking-tight">North Cascades, WA</span>
+      </div>
+    </div>
+    <div class="relative aspect-[4/5] overflow-hidden bg-surface-container-low">
+      <img src="https://picsum.photos/seed/forest1/600/750" class="w-full h-full object-cover"/>
+      <div class="absolute top-3 left-3 w-24 h-32 rounded-lg overflow-hidden border-2 border-white/25 shadow-2xl">
+        <img src="https://picsum.photos/seed/hiker2/96/128" class="w-full h-full object-cover"/>
+      </div>
+      <div class="weather-badge absolute bottom-3 right-3 px-3 py-2 rounded-lg text-white">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:18px">wb_sunny</span>
+          <div>
+            <p class="font-headline font-bold text-sm leading-none">52°F</p>
+            <p class="font-label text-[9px] uppercase tracking-widest opacity-75">Sunny</p>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-1 text-[9px] font-label uppercase tracking-wider opacity-60">
+          <span>Wind 4mph</span><span>Vis 10mi</span>
+        </div>
+      </div>
+      <div class="absolute top-3 right-3 bg-primary/80 backdrop-blur-md px-2 py-0.5">
+        <span class="font-headline font-bold text-[9px] uppercase tracking-widest text-on-primary">Trail: Dry ✓</span>
+      </div>
+    </div>
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-5">
+        <button class="flex items-center gap-1.5" onclick="toggleLike(this, 892)">
+          <span class="material-symbols-outlined text-2xl text-on-tertiary-container" data-liked="true" style="font-variation-settings:'FILL' 1">favorite</span>
+          <span class="font-headline font-bold text-xs">892</span>
+        </button>
+        <button class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-2xl">chat_bubble</span>
+          <span class="font-headline font-bold text-xs">42</span>
+        </button>
+        <button><span class="material-symbols-outlined text-2xl">send</span></button>
+      </div>
+      <button><span class="material-symbols-outlined text-2xl">bookmark</span></button>
+    </div>
+    <div class="px-1 space-y-2">
+      <p class="font-body text-sm leading-relaxed text-on-surface-variant">
+        <span class="font-headline font-bold text-on-surface mr-1.5">s_jenkins</span>
+        Chasing fog through the giants. Trail is bone dry — perfect conditions this week, 10/10.
+      </p>
+      <div class="flex flex-wrap gap-1.5">
+        <span class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">Moderate</span>
+        <span class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">12.4 mi</span>
+        <span class="bg-primary/10 text-primary px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">800ft gain</span>
+      </div>
+    </div>
+  </article>
+
+  <!-- Post 3 -->
+  <article class="space-y-3">
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-full overflow-hidden">
+          <img src="https://picsum.photos/seed/person4/36/36" class="w-full h-full object-cover"/>
+        </div>
+        <div>
+          <p class="font-headline font-bold text-sm tracking-tight leading-tight">Mike Walsh</p>
+          <p class="font-label text-[10px] text-on-surface-variant uppercase tracking-widest">1 hour ago</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 bg-surface-container-low px-2 py-1">
+        <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:12px">location_on</span>
+        <span class="font-headline font-bold text-[11px] tracking-tight">Olympic Nat'l Park</span>
+      </div>
+    </div>
+    <div class="relative aspect-[4/5] overflow-hidden bg-surface-container-low">
+      <img src="https://picsum.photos/seed/alpine1/600/750" class="w-full h-full object-cover"/>
+      <div class="absolute top-3 left-3 w-24 h-32 rounded-lg overflow-hidden border-2 border-white/25 shadow-2xl">
+        <img src="https://picsum.photos/seed/hiker3/96/128" class="w-full h-full object-cover"/>
+      </div>
+      <div class="weather-badge absolute bottom-3 right-3 px-3 py-2 rounded-lg text-white">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:18px">ac_unit</span>
+          <div>
+            <p class="font-headline font-bold text-sm leading-none">28°F</p>
+            <p class="font-label text-[9px] uppercase tracking-widest opacity-75">Light Snow</p>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-1 text-[9px] font-label uppercase tracking-wider opacity-60">
+          <span>Wind 22mph</span><span>Vis 2mi</span>
+        </div>
+      </div>
+      <div class="absolute top-3 right-3 bg-tertiary-container/90 backdrop-blur-md px-2 py-0.5">
+        <span class="font-headline font-bold text-[9px] uppercase tracking-widest text-on-tertiary-container">Trail: Icy ⚠</span>
+      </div>
+    </div>
+    <div class="flex items-center justify-between px-1">
+      <div class="flex items-center gap-5">
+        <button class="flex items-center gap-1.5" onclick="toggleLike(this, 156)">
+          <span class="material-symbols-outlined text-2xl" data-liked="false">favorite</span>
+          <span class="font-headline font-bold text-xs">156</span>
+        </button>
+        <button class="flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-2xl">chat_bubble</span>
+          <span class="font-headline font-bold text-xs">31</span>
+        </button>
+        <button><span class="material-symbols-outlined text-2xl">send</span></button>
+      </div>
+      <button><span class="material-symbols-outlined text-2xl">bookmark</span></button>
+    </div>
+    <div class="px-1 space-y-2">
+      <p class="font-body text-sm leading-relaxed text-on-surface-variant">
+        <span class="font-headline font-bold text-on-surface mr-1.5">mtnmike</span>
+        Snow hit early. ICY switchbacks — use microspikes or turn back. Not joking.
+      </p>
+      <div class="flex flex-wrap gap-1.5">
+        <span class="bg-tertiary-container/20 text-tertiary px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">Expert</span>
+        <span class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">16.2 mi</span>
+        <span class="bg-primary/10 text-primary px-2 py-0.5 text-[9px] font-headline font-bold uppercase tracking-widest">4,100ft gain</span>
+      </div>
+    </div>
+  </article>
+
+</main>
+
+<!-- ════════════════════════════════════════
+     SCREEN: MAP
+════════════════════════════════════════ -->
+<div id="screen-map" class="screen" style="height: calc(100dvh - 7.5rem);">
+  <div class="absolute top-4 left-0 right-0 z-10 flex justify-center pointer-events-none">
+    <div class="flex gap-2 bg-surface-container-lowest/95 backdrop-blur-md px-3 py-2 shadow-lg pointer-events-auto" style="border-radius: 100px;">
+      <button onclick="setMapFilter(this,'live')" class="map-filter active-filter px-3 py-1 text-[10px] font-headline font-bold uppercase tracking-widest bg-primary text-on-primary" style="border-radius: 100px;">Live</button>
+      <button onclick="setMapFilter(this,'today')" class="map-filter px-3 py-1 text-[10px] font-headline font-bold uppercase tracking-widest text-on-surface-variant" style="border-radius: 100px;">Today</button>
+      <button onclick="setMapFilter(this,'week')" class="map-filter px-3 py-1 text-[10px] font-headline font-bold uppercase tracking-widest text-on-surface-variant" style="border-radius: 100px;">Week</button>
+    </div>
+  </div>
+  <div id="map" class="w-full h-full"></div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SCREEN: GROUPS
+════════════════════════════════════════ -->
+<div id="screen-groups" class="screen pb-28">
+  <div class="relative h-56 overflow-hidden">
+    <img src="https://picsum.photos/seed/grouphero/800/400" class="w-full h-full object-cover"/>
+    <div class="absolute inset-0 bg-gradient-to-t from-primary/85 to-transparent"></div>
+    <div class="absolute bottom-0 left-0 p-6">
+      <p class="font-label text-[10px] font-black uppercase tracking-widest text-on-tertiary-container mb-1">Community</p>
+      <h2 class="font-headline font-black text-4xl text-white tracking-tighter leading-tight">Find Your<br/>Trail Tribe</h2>
+    </div>
+  </div>
+  <div class="px-5 py-7 space-y-4 max-w-2xl mx-auto">
+    <h3 class="font-headline font-black text-xl text-primary uppercase tracking-tight">Active Near You</h3>
+    <div class="space-y-3">
+      <div class="bg-surface-container-low p-4 flex items-center gap-4">
+        <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-on-tertiary-container shrink-0">
+          <img src="https://picsum.photos/seed/group2/56/56" class="w-full h-full object-cover"/>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="font-headline font-bold text-sm text-primary">Sunrise Summit Seekers</h4>
+          <p class="font-body text-xs text-on-surface-variant mt-0.5">Early morning climbs, all skill levels.</p>
+          <p class="font-label text-[9px] uppercase tracking-widest text-outline mt-0.5">84 Members · Active today</p>
+        </div>
+        <button class="bg-primary text-on-primary px-3 py-1.5 font-headline font-bold text-[10px] uppercase tracking-widest shrink-0">Join</button>
+      </div>
+      <div class="bg-surface-container-low p-4 flex items-center gap-4">
+        <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-on-tertiary-container shrink-0">
+          <img src="https://picsum.photos/seed/group3/56/56" class="w-full h-full object-cover"/>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="font-headline font-bold text-sm text-primary">Technical Peaks Collective</h4>
+          <p class="font-body text-xs text-on-surface-variant mt-0.5">Grade 3–4 scrambles, expert guidance.</p>
+          <p class="font-label text-[9px] uppercase tracking-widest text-outline mt-0.5">152 Members · 3 hikes this week</p>
+        </div>
+        <button class="bg-surface-container-highest text-on-surface px-3 py-1.5 font-headline font-bold text-[10px] uppercase tracking-widest shrink-0">Joined</button>
+      </div>
+      <div class="bg-surface-container-low p-4 flex items-center gap-4">
+        <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-primary shrink-0">
+          <img src="https://picsum.photos/seed/group4/56/56" class="w-full h-full object-cover"/>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="font-headline font-bold text-sm text-primary">Wildflower Photographers</h4>
+          <p class="font-body text-xs text-on-surface-variant mt-0.5">Slow-paced hikes focused on flora.</p>
+          <p class="font-label text-[9px] uppercase tracking-widest text-outline mt-0.5">210 Members · Active today</p>
+        </div>
+        <button class="bg-primary text-on-primary px-3 py-1.5 font-headline font-bold text-[10px] uppercase tracking-widest shrink-0">Join</button>
+      </div>
+      <div class="bg-surface-container-low p-4 flex items-center gap-4">
+        <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-on-tertiary-container shrink-0">
+          <img src="https://picsum.photos/seed/group5/56/56" class="w-full h-full object-cover"/>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h4 class="font-headline font-bold text-sm text-primary">Night Sky Hikers</h4>
+          <p class="font-body text-xs text-on-surface-variant mt-0.5">Dark sky trails & stargazing hikes.</p>
+          <p class="font-label text-[9px] uppercase tracking-widest text-outline mt-0.5">67 Members · Hike this Friday</p>
+        </div>
+        <button class="bg-primary text-on-primary px-3 py-1.5 font-headline font-bold text-[10px] uppercase tracking-widest shrink-0">Join</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SCREEN: PROFILE
+════════════════════════════════════════ -->
+<div id="screen-profile" class="screen pb-28">
+
+  <!-- Hero -->
+  <div class="px-5 pt-8 pb-6">
+    <div class="flex gap-5 items-start">
+      <!-- Mosaic Profile Avatar -->
+      <div class="relative shrink-0">
+        <div class="w-32 h-32 overflow-hidden bg-surface-container-highest" style="border-radius: 4px;">
+          <div class="w-full h-full grid grid-cols-3 gap-px">
+            <img src="https://picsum.photos/seed/hike1/43/43" class="w-full h-full object-cover"/>
+            <img src="https://picsum.photos/seed/hike5/43/43" class="w-full h-full object-cover"/>
+            <img src="https://picsum.photos/seed/hike6/43/43" class="w-full h-full object-cover"/>
+            <img src="https://picsum.photos/seed/mountain1/86/43" class="w-full h-full object-cover col-span-2"/>
+            <img src="https://picsum.photos/seed/hike8/43/43" class="w-full h-full object-cover"/>
+            <img src="https://picsum.photos/seed/hike9/43/43" class="w-full h-full object-cover"/>
+            <img src="https://picsum.photos/seed/forest1/86/43" class="w-full h-full object-cover col-span-2"/>
+          </div>
+        </div>
+        <div class="absolute -bottom-1.5 -right-1.5 bg-on-tertiary-container text-white p-1">
+          <span class="material-symbols-outlined" style="font-variation-settings:'FILL' 1; font-size:12px">verified</span>
+        </div>
+      </div>
+      <div class="flex-1 pt-1">
+        <p class="font-label text-[9px] font-black uppercase tracking-widest text-on-tertiary-container mb-1">Explorer Member</p>
+        <h2 class="font-headline font-black text-4xl tracking-tighter text-primary leading-none">Alex<br/>Thorne</h2>
+        <p class="font-body text-xs text-on-surface-variant mt-2 italic">Peak bagger & trail runner. PNW obsessed.</p>
+        <div class="flex gap-2 mt-3">
+          <button class="bg-primary text-on-primary px-4 py-2 font-headline font-bold text-[10px] tracking-wide uppercase">Follow</button>
+          <button class="bg-surface-container-highest text-on-surface px-4 py-2 font-headline font-bold text-[10px] tracking-wide uppercase">Message</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-3 gap-px mx-5">
+    <div class="bg-surface-container-low p-4 flex flex-col gap-0.5 border-l-4 border-primary">
+      <span class="font-label text-[9px] uppercase tracking-widest text-outline">Total Miles</span>
+      <span class="font-headline font-black text-4xl text-primary leading-none">412</span>
+    </div>
+    <div class="bg-surface-container-low p-4 flex flex-col gap-0.5 border-l-4 border-on-tertiary-container">
+      <span class="font-label text-[9px] uppercase tracking-widest text-outline">Peaks</span>
+      <span class="font-headline font-black text-4xl text-primary leading-none">12</span>
+    </div>
+    <div class="bg-surface-container-low p-4 flex flex-col gap-0.5 border-l-4 border-on-primary-container">
+      <span class="font-label text-[9px] uppercase tracking-widest text-outline">Moments</span>
+      <span class="font-headline font-black text-4xl text-primary leading-none">89</span>
+    </div>
+  </div>
+
+  <!-- Life Hike Map -->
+  <div class="px-5 py-6">
+    <div class="flex justify-between items-end mb-3">
+      <h3 class="font-headline font-black text-xl text-primary uppercase tracking-tight">Life Hike Map</h3>
+      <span class="font-label text-[9px] uppercase tracking-widest text-outline">89 pins</span>
+    </div>
+    <div id="profile-map" class="h-52 bg-surface-container-low" style="border-radius: 4px; overflow: hidden;"></div>
+  </div>
+
+  <!-- Photo Mosaic -->
+  <div class="px-5 pb-6">
+    <div class="flex justify-between items-end mb-3">
+      <h3 class="font-headline font-black text-xl text-primary uppercase tracking-tight">Moments</h3>
+      <a class="font-label text-[10px] font-bold uppercase tracking-widest text-on-tertiary-container border-b border-on-tertiary-container">View All</a>
+    </div>
+    <div class="grid grid-cols-3 gap-px">
+      <div class="aspect-square overflow-hidden col-span-2 row-span-2">
+        <img src="https://picsum.photos/seed/mountain1/400/400" class="w-full h-full object-cover hover:scale-105 transition-transform duration-500"/>
+      </div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike1/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/alpine1/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike5/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/forest1/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike6/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike7/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike8/200/200" class="w-full h-full object-cover"/></div>
+      <div class="aspect-square overflow-hidden"><img src="https://picsum.photos/seed/hike9/200/200" class="w-full h-full object-cover"/></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════
+     POST OVERLAY
+════════════════════════════════════════ -->
+<div id="post-overlay">
+
+  <!-- Step 1: Camera -->
+  <div id="step-camera" class="flex flex-col h-full">
+    <div class="flex items-center justify-between px-5 py-4">
+      <button onclick="closePost()" class="text-white/50 hover:text-white transition-colors">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+      <p class="font-headline font-bold text-white text-sm uppercase tracking-widest">Capture Conditions</p>
+      <span class="text-transparent text-sm">Flash</span>
+    </div>
+    <div class="flex-1 relative bg-black overflow-hidden">
+      <img src="https://picsum.photos/seed/livecam/600/800" class="w-full h-full object-cover opacity-75"/>
+      <div class="absolute top-5 right-5 w-20 h-28 rounded-xl overflow-hidden border-2 border-white/30 shadow-2xl">
+        <img src="https://picsum.photos/seed/selfiecam/80/112" class="w-full h-full object-cover opacity-85"/>
+      </div>
+      <div class="absolute bottom-6 left-5 right-5">
+        <div class="weather-badge rounded-xl px-4 py-3 text-white">
+          <p class="font-label text-[9px] uppercase tracking-widest opacity-60 mb-2">Auto-Detected Conditions</p>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:22px">wb_sunny</span>
+              <div>
+                <p class="font-headline font-bold text-lg leading-none">52°F</p>
+                <p class="font-label text-[9px] uppercase tracking-widest opacity-75">Partly Sunny</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="font-label text-[9px] uppercase tracking-widest opacity-60">Wind</p>
+              <p class="font-headline font-bold text-sm">8 mph</p>
+            </div>
+            <div class="text-right">
+              <p class="font-label text-[9px] uppercase tracking-widest opacity-60">Humidity</p>
+              <p class="font-headline font-bold text-sm">64%</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="px-6 py-6 flex items-center justify-center gap-10 bg-[#011a10]">
+      <button class="w-11 h-11 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors">
+        <span class="material-symbols-outlined text-white" style="font-size:20px">photo_library</span>
+      </button>
+      <button onclick="goToDetails()" class="relative w-20 h-20 flex items-center justify-center">
+        <div class="absolute inset-0 border-4 border-white/40 rounded-full"></div>
+        <div class="w-16 h-16 bg-white rounded-full shadow-2xl flex items-center justify-center">
+          <div class="w-14 h-14 border-2 border-[#011a10] rounded-full"></div>
+        </div>
+      </button>
+      <button class="w-11 h-11 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-colors">
+        <span class="material-symbols-outlined text-white" style="font-size:20px">flip_camera_ios</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Step 2: Details -->
+  <div id="step-details" class="flex flex-col h-full hidden">
+    <div class="flex items-center gap-4 px-5 py-4 border-b border-white/10">
+      <button onclick="goToCamera()" class="text-white/50 hover:text-white transition-colors">
+        <span class="material-symbols-outlined">arrow_back</span>
+      </button>
+      <p class="font-headline font-bold text-white text-sm uppercase tracking-widest flex-1">Add Details</p>
+      <button onclick="submitPost()" class="bg-on-tertiary-container text-primary px-4 py-1.5 font-headline font-bold text-xs uppercase tracking-widest" style="border-radius: 2px;">Post</button>
+    </div>
+    <div class="flex-1 overflow-y-auto px-5 py-5 space-y-5">
+      <div class="relative h-36 overflow-hidden" style="border-radius: 4px;">
+        <img src="https://picsum.photos/seed/livecam/600/250" class="w-full h-full object-cover"/>
+        <div class="absolute top-2 left-2 w-14 h-20 rounded-lg overflow-hidden border border-white/30">
+          <img src="https://picsum.photos/seed/selfiecam/56/80" class="w-full h-full object-cover"/>
+        </div>
+        <div class="weather-badge absolute bottom-2 right-2 px-2 py-1 rounded text-white text-[9px] font-headline font-bold uppercase tracking-widest">52°F · Sunny</div>
+      </div>
+      <div>
+        <p class="font-label text-[10px] text-white/50 uppercase tracking-widest mb-2">Location</p>
+        <div class="flex items-center gap-3 bg-white/10 px-3 py-3 rounded">
+          <span class="material-symbols-outlined text-on-tertiary-container" style="font-variation-settings:'FILL' 1; font-size:16px">location_on</span>
+          <p class="font-headline font-bold text-white text-sm flex-1">Rattlesnake Ledge, WA</p>
+          <span class="material-symbols-outlined text-white/30" style="font-size:16px">my_location</span>
+        </div>
+      </div>
+      <div>
+        <p class="font-label text-[10px] text-white/50 uppercase tracking-widest mb-2">Trail Condition</p>
+        <div class="flex gap-2 flex-wrap">
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Dry</button>
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Muddy</button>
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Icy</button>
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Snow</button>
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Flooded</button>
+          <button onclick="selectCondition(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Perfect</button>
+        </div>
+      </div>
+      <div>
+        <p class="font-label text-[10px] text-white/50 uppercase tracking-widest mb-2">Caption</p>
+        <textarea class="w-full bg-white/10 text-white placeholder-white/30 px-3 py-3 font-body text-sm resize-none focus:outline-none focus:ring-1 focus:ring-on-tertiary-container" style="border-radius: 2px;" rows="3" placeholder="Describe conditions for fellow hikers..."></textarea>
+      </div>
+      <div>
+        <p class="font-label text-[10px] text-white/50 uppercase tracking-widest mb-2">Difficulty</p>
+        <div class="flex gap-2">
+          <button onclick="selectDiff(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Easy</button>
+          <button onclick="selectDiff(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Moderate</button>
+          <button onclick="selectDiff(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Hard</button>
+          <button onclick="selectDiff(this)" class="condition-pill px-3 py-1.5 bg-white/10 text-white font-headline font-bold text-[10px] uppercase tracking-widest border border-white/0" style="border-radius: 2px;">Expert</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════
+     BOTTOM NAV
+════════════════════════════════════════ -->
+<nav class="bg-surface-container-lowest/90 backdrop-blur-xl fixed bottom-0 w-full z-50 shadow-[0_-8px_24px_rgba(25,28,29,0.07)]">
+  <div class="flex justify-around items-center px-4 h-[4.5rem]">
+    <button onclick="showScreen('feed')" id="nav-feed" class="nav-btn flex flex-col items-center justify-center text-on-tertiary-container transition-all">
+      <span class="material-symbols-outlined mb-0.5" style="font-variation-settings:'FILL' 1; font-size:22px">explore</span>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider">Feed</span>
+    </button>
+    <button onclick="showScreen('map')" id="nav-map" class="nav-btn flex flex-col items-center justify-center text-outline opacity-60 transition-all">
+      <span class="material-symbols-outlined mb-0.5" style="font-size:22px">map</span>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider">Map</span>
+    </button>
+    <button onclick="openPost()" class="flex flex-col items-center justify-center transition-all -mt-1">
+      <span class="material-symbols-outlined text-primary" style="font-size:36px">add_circle</span>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider text-outline">Post</span>
+    </button>
+    <button onclick="showScreen('groups')" id="nav-groups" class="nav-btn flex flex-col items-center justify-center text-outline opacity-60 transition-all">
+      <span class="material-symbols-outlined mb-0.5" style="font-size:22px">groups</span>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider">Groups</span>
+    </button>
+    <button onclick="showScreen('profile')" id="nav-profile" class="nav-btn flex flex-col items-center justify-center text-outline opacity-60 transition-all">
+      <span class="material-symbols-outlined mb-0.5" style="font-size:22px">person</span>
+      <span class="font-label text-[9px] font-bold uppercase tracking-wider">Profile</span>
+    </button>
+  </div>
+</nav>
+
+<!-- Toast container -->
+<div id="toast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-[300] bg-primary text-on-primary px-6 py-3 font-headline font-bold text-sm uppercase tracking-widest shadow-xl fade-up" style="border-radius: 2px;"></div>
+
+<script>
+// ─── Navigation ───────────────────────────────────────────────
+let mapInstance = null;
+let profileMapInstance = null;
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    b.classList.remove('text-on-tertiary-container');
+    b.classList.add('text-outline', 'opacity-60');
+  });
+  const nb = document.getElementById('nav-' + name);
+  if (nb) { nb.classList.remove('text-outline', 'opacity-60'); nb.classList.add('text-on-tertiary-container'); }
+
+  const tb = document.getElementById('top-bar');
+  tb.style.display = name === 'map' ? 'none' : '';
+
+  if (name === 'map' && !mapInstance) initMap();
+  if (name === 'profile' && !profileMapInstance) initProfileMap();
+}
+
+// ─── Like toggle ──────────────────────────────────────────────
+function toggleLike(btn, base) {
+  const icon = btn.querySelector('.material-symbols-outlined');
+  const cnt  = btn.querySelector('span:last-child');
+  const liked = icon.getAttribute('data-liked') === 'true';
+  if (liked) {
+    icon.style.fontVariationSettings = "'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24";
+    icon.style.color = '';
+    icon.setAttribute('data-liked', 'false');
+    cnt.textContent = base;
+  } else {
+    icon.style.fontVariationSettings = "'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24";
+    icon.style.color = '#ff8544';
+    icon.setAttribute('data-liked', 'true');
+    cnt.textContent = base + 1;
+    icon.classList.add('heart-pop');
+    icon.addEventListener('animationend', () => icon.classList.remove('heart-pop'), { once: true });
+  }
+}
+
+// ─── Discover Map ─────────────────────────────────────────────
+const pins = [
+  { lat:47.4428, lng:-121.7697, trail:"Rattlesnake Ledge", user:"ethorne",    photo:"mountain1", temp:"52°F", cond:"Dry ✓",    time:"2 min ago",  wx:"Sunny"         },
+  { lat:47.8673, lng:-121.5228, trail:"Index Town Wall",   user:"s_jenkins",  photo:"forest1",   temp:"44°F", cond:"Muddy",     time:"1 hr ago",   wx:"Cloudy"        },
+  { lat:47.7596, lng:-121.449,  trail:"Baring Mountain",   user:"mtnmike",    photo:"alpine1",   temp:"31°F", cond:"Icy ⚠",     time:"2 hrs ago",  wx:"Snow"          },
+  { lat:47.548,  lng:-121.7262, trail:"Mount Si",          user:"k_walsh",    photo:"hike5",     temp:"48°F", cond:"Muddy",     time:"3 hrs ago",  wx:"Partly Cloudy" },
+  { lat:47.9343, lng:-123.4997, trail:"Hurricane Ridge",   user:"tara_hike",  photo:"hike6",     temp:"28°F", cond:"Snow",      time:"4 hrs ago",  wx:"Heavy Snow"    },
+  { lat:48.7718, lng:-121.7334, trail:"North Cascades",    user:"peaksuit",   photo:"hike7",     temp:"38°F", cond:"Dry ✓",    time:"5 hrs ago",  wx:"Clear"         },
+  { lat:46.8523, lng:-121.7603, trail:"Mt. Rainier",       user:"summit_sam", photo:"hike8",     temp:"22°F", cond:"Ice/Snow",  time:"6 hrs ago",  wx:"Overcast"      },
+  { lat:47.6062, lng:-122.3321, trail:"Tiger Mountain",    user:"s_jenkins",  photo:"hike9",     temp:"55°F", cond:"Perfect ✓",time:"Yesterday",  wx:"Sunny"         },
+];
+
+function initMap() {
+  mapInstance = L.map('map', { zoomControl: false }).setView([47.55, -122.0], 9);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution:'© CartoDB', maxZoom:19
+  }).addTo(mapInstance);
+  L.control.zoom({ position: 'bottomright' }).addTo(mapInstance);
+
+  pins.forEach(p => {
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:16px;height:16px;background:#ff8544;border:2.5px solid #012d1d;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.3);"></div>`,
+      iconSize: [16,16], iconAnchor: [8,16], popupAnchor: [0,-18]
+    });
+    L.marker([p.lat, p.lng], { icon })
+      .addTo(mapInstance)
+      .bindPopup(`
+        <div style="font-family:Manrope,sans-serif;overflow:hidden;">
+          <div style="height:90px;overflow:hidden;position:relative;">
+            <img src="https://picsum.photos/seed/${p.photo}/220/90" style="width:100%;height:100%;object-fit:cover;"/>
+            <div style="position:absolute;bottom:5px;right:5px;background:rgba(1,45,29,.85);color:white;padding:2px 7px;font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-family:'Space Grotesk',sans-serif;">${p.cond}</div>
+          </div>
+          <div style="padding:9px 11px;background:#f2f4f4;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <div>
+                <p style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:12px;color:#012d1d;margin:0 0 2px;">${p.trail}</p>
+                <p style="font-size:9px;color:#717973;text-transform:uppercase;letter-spacing:.08em;margin:0;">@${p.user} · ${p.time}</p>
+              </div>
+              <div style="text-align:right;">
+                <p style="font-family:'Space Grotesk',sans-serif;font-weight:800;font-size:15px;color:#012d1d;margin:0;">${p.temp}</p>
+                <p style="font-size:9px;color:#717973;text-transform:uppercase;margin:0;">${p.wx}</p>
+              </div>
+            </div>
+          </div>
+        </div>`, { maxWidth:220 });
+  });
+}
+
+function setMapFilter(btn, filter) {
+  document.querySelectorAll('.map-filter').forEach(b => {
+    b.classList.remove('bg-primary','text-on-primary');
+    b.classList.add('text-on-surface-variant');
+    b.style.borderRadius = '100px';
+  });
+  btn.classList.remove('text-on-surface-variant');
+  btn.classList.add('bg-primary','text-on-primary');
+}
+
+// ─── Profile Life Map ─────────────────────────────────────────
+const myPins = [
+  [47.4428,-121.7697],[47.548,-121.7262],[47.8673,-121.5228],
+  [47.7596,-121.449],[46.8523,-121.7603],[47.6062,-122.3321],
+  [47.307,-121.907],[48.0,-121.55],[47.52,-122.0],
+  [47.45,-121.9],[48.5,-121.0],[46.5,-121.5],
+];
+
+function initProfileMap() {
+  profileMapInstance = L.map('profile-map', {
+    zoomControl: false, scrollWheelZoom: false, dragging: false, touchZoom: false
+  }).setView([47.4, -121.9], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    attribution:'© CartoDB', maxZoom:19
+  }).addTo(profileMapInstance);
+
+  const myIcon = L.divIcon({
+    className:'',
+    html:`<div style="width:9px;height:9px;background:#ff8544;border:2px solid #012d1d;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,.25);"></div>`,
+    iconSize:[9,9], iconAnchor:[4.5,4.5]
+  });
+  myPins.forEach(p => L.marker(p, { icon: myIcon }).addTo(profileMapInstance));
+  L.polyline(myPins, { color:'#012d1d', weight:1.5, opacity:0.35, dashArray:'4,7' }).addTo(profileMapInstance);
+}
+
+// ─── Post flow ────────────────────────────────────────────────
+function openPost() {
+  document.getElementById('post-overlay').classList.add('open');
+  goToCamera();
+}
+function closePost() {
+  document.getElementById('post-overlay').classList.remove('open');
+}
+function goToDetails() {
+  document.getElementById('step-camera').classList.add('hidden');
+  document.getElementById('step-details').classList.remove('hidden');
+}
+function goToCamera() {
+  document.getElementById('step-details').classList.add('hidden');
+  document.getElementById('step-camera').classList.remove('hidden');
+}
+function selectCondition(btn) {
+  btn.closest('div').querySelectorAll('.condition-pill').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+function selectDiff(btn) {
+  btn.closest('div').querySelectorAll('.condition-pill').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+function submitPost() {
+  closePost();
+  const t = document.getElementById('toast');
+  t.textContent = 'Conditions posted!';
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2600);
+}
+</script>
+</body>
+</html>
